@@ -28,21 +28,21 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Set up JDK 17 (Temurin)
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: 'temurin'
           java-version: '17'
 
       - name: Set up Android SDK (API 35)
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
         with:
           packages: 'platforms;android-35 build-tools;35.0.0'
 
       - name: Set up Gradle 8.9
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: '8.9'
 
@@ -71,7 +71,7 @@ jobs:
         run: |
           if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASS" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASS" ]; then
             KEYSTORE_PATH="${{ runner.temp }}/deals-ldtp-release.jks"
-            echo "$KEYSTORE_B64" | base64 --decode > "$KEYSTORE_PATH"
+            printf '%s' "$KEYSTORE_B64" | tr -d '[:space:]' | base64 --decode > "$KEYSTORE_PATH"
             echo "ANDROID_KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
             echo "signed=true" >> "$GITHUB_OUTPUT"
             echo "Release keystore configured for V1/V2/V3/V4 Play Protect signing."
@@ -111,7 +111,8 @@ jobs:
             cp "$APK_SRC" "$APK_LATEST"
             cp "$AAB_SRC" "$AAB_OUT"
 
-            APKSIGNER="${ANDROID_SDK_ROOT}/build-tools/35.0.0/apksigner"
+            SDK_DIR="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+            APKSIGNER="${SDK_DIR}/build-tools/35.0.0/apksigner"
             echo "=== Verifying APK Signature (V1/V2/V3/V4) ==="
             "$APKSIGNER" verify --verbose --print-certs "$APK_OUT"
           else
@@ -131,7 +132,7 @@ jobs:
         run: rm -f "${{ runner.temp }}/deals-ldtp-release.jks"
 
       - name: Upload Android Release Artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: DealsLDTP-Android-v${{ steps.version.outputs.name }}
           path: ${{ steps.package.outputs.out_dir }}/*
@@ -141,7 +142,7 @@ jobs:
         if: |
           (startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/main' || github.event.inputs.publish_release == 'true') &&
           steps.signing.outputs.signed == 'true'
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: v${{ steps.version.outputs.name }}
           name: Deals LDTP Android v${{ steps.version.outputs.name }} (Play Protect Signed)
