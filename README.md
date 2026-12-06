@@ -1,106 +1,71 @@
-# Clearance Deals Android App & PWA
+# Clearance Deals — Pure Native Android App (`com.ldtp.deals`)
 
-> Official Android application and Progressive Web App for **[clearancedeals.info](https://clearancedeals.info/)**, providing real-time clearance markdown tracking, 100% offline IndexedDB browsing, Material You dynamic themes, AMOLED pure-black battery saving, and direct APK download.
-
----
-
-## 📱 Direct Android APK Download
-
-You can download and install the native Android APK package directly to your phone:
-
-- **Direct Download Link**: [`/ClearanceDeals-v1.0.apk`](/ClearanceDeals-v1.0.apk)
-- **File Size**: ~73 KB
-- **Package Name**: `info.clearancedeals.app`
-- **Supported Android Versions**: Android 5.0 (Lollipop, API 21) up to Android 14+ (API 34)
-
-### How to Install the APK on Android:
-1. Tap **Download APK** on the app's top bar or Docs page.
-2. Tap the download notification or open the file in your **Downloads** folder.
-3. If Android prompts "Install unknown apps", grant permission for your browser in Settings.
-4. Tap **Install** to complete installation.
-5. The **Clearance Deals** icon will appear on your Android home screen!
+> 100% Native Android application built in **Kotlin 2.0 + Jetpack Compose (Material 3)** for **[deals.ldtp.com](https://deals.ldtp.com/)**, compliant with **Google Play Protect guidelines** and configured with automated GitHub Actions signed APK & Play Store AAB releases.
 
 ---
 
-## 🌟 Key Features
+## Pure Native Android Architecture (`android/`)
 
-### 1. ⚡ Latest Clearance Deals Feed
-- Ingests verified markdown deals directly from the live WordPress REST API (`https://clearancedeals.info/wp-json/wp/v2/posts`).
-- Parses sale prices, computes markdown discounts (`-30%` to `-80%`), original list prices, and verified stock.
-- Direct 1-tap checkout on Amazon and participating retailers.
+The compiled Android app requires **zero web/Node/JavaScript runtime** — every screen, filter, offline store, theme, and gesture is built natively in Kotlin + Jetpack Compose:
 
-### 2. 🛡️ 100% Offline IndexedDB Engine
-- Complete offline capability: all deals, image URLs, categories, and bookmarks are cached locally inside the browser's native IndexedDB.
-- **Preload 40+ Latest Deals**: 1-tap batch caching of latest deals and product photos for flights, subway commutes, or zero-connectivity areas.
-- **Simulate Offline Toggle**: Test offline performance with a single click without disabling device Wi-Fi.
-
-### 3. 🎨 Material You & AMOLED Theme Engine
-- **AMOLED Pure-Black**: Disables OLED pixels (`#000000`) for maximum battery conservation.
-- **Slate Dark Mode**: Deep, elegant navy-slate interface for evening reading.
-- **High-Contrast Light Mode**: Clean, daylight-optimized high-contrast view.
-- **5 Dynamic Material You Palettes**:
-  - Crimson Flame (`#e11d48`)
-  - Emerald Leaf (`#059669`)
-  - Cyber Blue (`#0284c7`)
-  - Electric Violet (`#7c3aed`)
-  - Amber Glow (`#d97706`)
-
-### 4. 🎯 Android Gesture Navigation & Scroll Controls
-- **Touch Fix**: Native `touch-action: pan-y` and concrete `100dvh` viewport constraints for smooth touch scrolling on Android phones and tablets.
-- **Swipe Down to Refresh**: Native Android pull-to-refresh with animated rotation indicator and haptic touch feedback.
-- **Up & Down Arrow Navigation Pod**: Floating buttons at bottom right to quickly jump one screen up or down, or double-tap to reach the top/bottom.
-- **Interactive Vertical Scroll Slider**: Real-time draggable slider track on the right edge showing scroll percentage (`Top`, `45%`, `Bottom`) to glide across deals instantly.
-
-### 5. 🌐 Native Android WebView Browser
-- Dedicated in-app WebView tab to browse `https://clearancedeals.info/` directly.
-- Features SSL lock indicator, reload button, URL share sheet, external browser launcher, and automatic fallback to offline cached deals when disconnected.
-
-### 6. 🏷️ Department & Budget Filters
-- Department filters: Home & Kitchen, Electronics, Shoes, Video Games, Sports & Outdoors, Clothing.
-- Quick budget chips: `All Deals`, `Under $25`, `Under $50`, and `50%+ OFF`.
-
-### 7. ❤️ Offline Bookmarks & Native Sharing
-- Bookmark favorite bargains locally with the Heart icon.
-- Native Android Web Share API integration to send deals to WhatsApp, Telegram, SMS, or copy the direct link.
+- `android/app/src/main/java/com/ldtp/deals/MainActivity.kt` — Edge-to-edge `ComponentActivity`, live `ConnectivityManager` network observer, HTTPS external browser launcher, and Android Share Sheet.
+- `android/app/src/main/java/com/ldtp/deals/model/DealModels.kt` — Native Kotlin models (`Deal`, `DealCategory`, `ThemeMode`, `AccentPalette`, `SortOption`, `PriceFilter`).
+- `android/app/src/main/java/com/ldtp/deals/data/DealsRepository.kt` — Strict HTTPS WordPress REST API client (`https://deals.ldtp.com/wp-json/wp/v2/` & `?rest_route=/wp/v2/`) + local Android `SharedPreferences` offline cache and bookmarks.
+- `android/app/src/main/java/com/ldtp/deals/ui/theme/Theme.kt` — Material 3 DayNight theming with **AMOLED Pure-Black (`#000000`)**, Slate Dark, Light Mode, and 5 Material You accents.
+- `android/app/src/main/java/com/ldtp/deals/ui/DealsApp.kt` — Complete Jetpack Compose UI: Latest Deals feed with `PullToRefreshBox`, Coil image caching, Deal Detail `ModalBottomSheet`, hardened live WebView (`deals.ldtp.com` with `SwipeRefreshLayout`), Categories, Saved Bookmarks, Offline Manager, and Play Protect specs.
 
 ---
 
-## 🛠️ Technology Stack & Architecture
+## Automated Signed APK & AAB Releases (GitHub Actions)
 
-| Component | Technology |
+Every push to `main`, version tag (`v*`), or manual dispatch runs `.github/workflows/android-release.yml` using **JDK 17 + Android SDK 35 + Gradle 8.9** directly:
+1. Compiles the pure Kotlin + Jetpack Compose app (`com.ldtp.deals`, `minSdk 24`, `targetSdk 35`) with R8 shrinking & resource optimization.
+2. Signs both the **APK** (`DealsLDTP-release.apk`) and **Google Play App Bundle** (`DealsLDTP-vX.Y.Z-signed.aab`) with APK Signature Schemes **V1 + V2 + V3 + V4**.
+3. Verifies signatures using `apksigner verify --verbose --print-certs` and computes `SHA256SUMS.txt`.
+4. Publishes the signed `.apk`, `.aab`, and checksums automatically to **GitHub Releases**.
+
+### One-Time Keystore & GitHub Secrets Setup
+
+1. Generate your RSA-4096 release keystore locally:
+   ```bash
+   ./scripts/generate-keystore.sh
+   ```
+   *(Never commit `.jks`/`.keystore` files to Git; `.gitignore` already excludes them.)*
+
+2. Add these 4 Secrets in **GitHub Repository → Settings → Secrets and variables → Actions**:
+   - `ANDROID_KEYSTORE_BASE64`
+   - `ANDROID_KEYSTORE_PASSWORD`
+   - `ANDROID_KEY_ALIAS`
+   - `ANDROID_KEY_PASSWORD`
+
+3. Push to `main` or push a release tag (`git tag v1.0.0 && git push --tags`) to generate and publish your Play Protect-signed APK & AAB.
+
+---
+
+## Google Play Protect Compliance Checklist
+
+| Guideline | Implementation |
 |---|---|
-| **Frontend Framework** | React 19 + TypeScript |
-| **Build Tool** | Vite 8 + ESBuild |
-| **Styling** | Tailwind CSS 4 + CSS Variables |
-| **Offline Storage** | IndexedDB (`clearance-deals-db`) + Workbox CacheStorage |
-| **Service Worker** | Workbox v7 (`NetworkFirst` for API, `CacheFirst` for product images) |
-| **PWA Manifest** | Standalone Android PWA with maskable icons |
-| **Android APK** | Standalone Android application bundle (`.apk`) |
+| **Target SDK** | `compileSdk = 35`, `targetSdk = 35` (Android 15), `minSdk = 24` (Android 7.0+) |
+| **Release Signing** | Persistent RSA-4096 keystore, V1/V2/V3/V4 schemes verified via `apksigner` |
+| **Minimal Permissions** | `INTERNET` & `ACCESS_NETWORK_STATE` only (zero storage, location, camera, or `QUERY_ALL_PACKAGES`) |
+| **Strict HTTPS** | `android:usesCleartextTraffic="false"` + `network_security_config.xml` (system CAs only) |
+| **Hardened WebView** | `allowFileAccess=false`, `allowContentAccess=false`, `MIXED_CONTENT_NEVER_ALLOW`, Google Safe Browsing |
+| **Safe External Links** | External `https://` links open in the default Android browser via `ACTION_VIEW`; non-HTTPS schemes blocked |
+| **Release Hardening** | `isDebuggable = false`, `isMinifyEnabled = true`, `isShrinkResources = true` (R8) |
+| **Privacy** | `android:allowBackup="false"` + Android 12+ `data_extraction_rules.xml` |
 
 ---
 
-## 🚀 Development & Build Instructions
+## Building Locally
 
-### Development Server:
 ```bash
-npm run dev
+# Build native Android release APK & AAB (requires JDK 17 + Android SDK 35 + Gradle 8.9)
+npm run android:build
 ```
-Starts Vite dev server on port `3000`.
-
-### Production Build:
-```bash
-npm run build
-```
-Generates production assets, Service Worker, and PWA manifest in `dist/`.
-
-### TypeScript Linting:
-```bash
-npm run lint
-```
-Checks for any type errors.
 
 ---
 
-## 📄 License
+## License
 
-Open-source MIT License. Content and markdown feeds provided by [clearancedeals.info](https://clearancedeals.info/).
+MIT License. Deal feeds powered by [deals.ldtp.com](https://deals.ldtp.com/).

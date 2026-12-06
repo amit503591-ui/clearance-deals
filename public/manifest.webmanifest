@@ -2,7 +2,7 @@
   "id": "/",
   "name": "Clearance Deals",
   "short_name": "Clearance",
-  "description": "Official Android app for ClearanceDeals.info with offline cache and instant discount alerts.",
+  "description": "Official Android app for deals.ldtp.com with offline cache and instant discount alerts.",
   "theme_color": "#dc2626",
   "background_color": "#0f172a",
   "display": "standalone",

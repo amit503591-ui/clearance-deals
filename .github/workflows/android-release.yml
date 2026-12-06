@@ -1,0 +1,178 @@
+name: Build & Release Pure Native Android Signed APK
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version_name:
+        description: 'Android versionName (e.g. 1.0.1)'
+        required: false
+        default: ''
+      publish_release:
+        description: 'Publish GitHub Release with signed APK & AAB'
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+jobs:
+  build-android:
+    name: Build Pure Native Kotlin Android APK & AAB
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Android SDK (API 35)
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platforms;android-35 build-tools;35.0.0'
+
+      - name: Set up Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Resolve version metadata
+        id: version
+        run: |
+          if [ -n "${{ github.event.inputs.version_name }}" ]; then
+            VER_NAME="${{ github.event.inputs.version_name }}"
+          elif [[ "${{ github.ref }}" == refs/tags/v* ]]; then
+            VER_NAME="${GITHUB_REF#refs/tags/v}"
+          else
+            VER_NAME="1.0.${{ github.run_number }}"
+          fi
+          VER_CODE=$((100 + ${{ github.run_number }}))
+          echo "name=$VER_NAME" >> "$GITHUB_OUTPUT"
+          echo "code=$VER_CODE" >> "$GITHUB_OUTPUT"
+          echo "Building pure native Android app com.ldtp.deals v${VER_NAME} (versionCode=${VER_CODE})"
+
+      - name: Configure Play Protect Release Keystore
+        id: signing
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASS" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASS" ]; then
+            KEYSTORE_PATH="${{ runner.temp }}/deals-ldtp-release.jks"
+            echo "$KEYSTORE_B64" | base64 --decode > "$KEYSTORE_PATH"
+            echo "ANDROID_KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+            echo "Release keystore configured for V1/V2/V3/V4 Play Protect signing."
+          else
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Signing secrets (ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD) are not set. Producing unsigned release build until secrets are configured."
+          fi
+
+      - name: Build Pure Native Android Release APK & AAB
+        working-directory: android
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          gradle assembleRelease bundleRelease \
+            -PversionName="${{ steps.version.outputs.name }}" \
+            -PversionCode="${{ steps.version.outputs.code }}" \
+            -PgithubRepo="${{ github.repository }}" \
+            --no-daemon
+
+      - name: Verify APK Signature & Generate SHA-256 Checksums
+        id: package
+        run: |
+          OUT_DIR="${{ runner.temp }}/release-output"
+          mkdir -p "$OUT_DIR"
+
+          APK_SRC=$(find android/app/build/outputs/apk/release -name "*.apk" | head -n 1)
+          AAB_SRC=$(find android/app/build/outputs/bundle/release -name "*.aab" | head -n 1)
+
+          if [ "${{ steps.signing.outputs.signed }}" == "true" ]; then
+            APK_OUT="$OUT_DIR/DealsLDTP-v${{ steps.version.outputs.name }}-signed.apk"
+            APK_LATEST="$OUT_DIR/DealsLDTP-release.apk"
+            AAB_OUT="$OUT_DIR/DealsLDTP-v${{ steps.version.outputs.name }}-signed.aab"
+
+            cp "$APK_SRC" "$APK_OUT"
+            cp "$APK_SRC" "$APK_LATEST"
+            cp "$AAB_SRC" "$AAB_OUT"
+
+            APKSIGNER="${ANDROID_SDK_ROOT}/build-tools/35.0.0/apksigner"
+            echo "=== Verifying APK Signature (V1/V2/V3/V4) ==="
+            "$APKSIGNER" verify --verbose --print-certs "$APK_OUT"
+          else
+            APK_OUT="$OUT_DIR/DealsLDTP-v${{ steps.version.outputs.name }}-unsigned.apk"
+            AAB_OUT="$OUT_DIR/DealsLDTP-v${{ steps.version.outputs.name }}-unsigned.aab"
+            cp "$APK_SRC" "$APK_OUT"
+            cp "$AAB_SRC" "$AAB_OUT"
+          fi
+
+          (cd "$OUT_DIR" && sha256sum * > SHA256SUMS.txt)
+          cat "$OUT_DIR/SHA256SUMS.txt"
+
+          echo "out_dir=$OUT_DIR" >> "$GITHUB_OUTPUT"
+
+      - name: Clean up temporary keystore
+        if: always()
+        run: rm -f "${{ runner.temp }}/deals-ldtp-release.jks"
+
+      - name: Upload Android Release Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: DealsLDTP-Android-v${{ steps.version.outputs.name }}
+          path: ${{ steps.package.outputs.out_dir }}/*
+          retention-days: 90
+
+      - name: Publish GitHub Release
+        if: |
+          (startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/main' || github.event.inputs.publish_release == 'true') &&
+          steps.signing.outputs.signed == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.version.outputs.name }}
+          name: Deals LDTP Android v${{ steps.version.outputs.name }} (Play Protect Signed)
+          generate_release_notes: true
+          make_latest: true
+          body: |
+            ## Deals LDTP — Pure Native Android App (`com.ldtp.deals`)
+            100% Native Kotlin + Jetpack Compose Android release for **https://deals.ldtp.com/**.
+
+            ### What's Included
+            - Pure native Android build (Kotlin + Jetpack Compose Material 3, Target SDK 35 / Min SDK 24)
+            - Signed with persistent RSA release keystore (APK Signature Scheme V1–V4 verified via `apksigner`) for zero-data-loss in-place upgrades
+            - Built-in GitHub Releases auto-updater (`${{ github.repository }}`)
+            - R8 code shrinking & resource optimization (`isDebuggable = false`)
+            - Strict HTTPS-only Network Security Config (`usesCleartextTraffic = false`)
+
+            ### Downloads
+            - **`DealsLDTP-release.apk`** / **`DealsLDTP-v${{ steps.version.outputs.name }}-signed.apk`** — Signed Android APK (installs directly over earlier versions without losing data)
+            - **`DealsLDTP-v${{ steps.version.outputs.name }}-signed.aab`** — Google Play Console App Bundle
+            - **`SHA256SUMS.txt`** — SHA-256 verification checksums
+          files: |
+            ${{ steps.package.outputs.out_dir }}/*
+
+      - name: Write Build Summary
+        run: |
+          echo "### Deals LDTP Pure Native Android Build (v${{ steps.version.outputs.name }})" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Package ID:** \`com.ldtp.deals\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Stack:** 100% Native Kotlin + Jetpack Compose (Target SDK 35)" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Website:** https://deals.ldtp.com/" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Signed (Play Protect Ready):** \`${{ steps.signing.outputs.signed }}\`" >> "$GITHUB_STEP_SUMMARY"
+          if [ "${{ steps.signing.outputs.signed }}" != "true" ]; then
+            echo "" >> "$GITHUB_STEP_SUMMARY"
+            echo "> **Action Needed:** Add \`ANDROID_KEYSTORE_BASE64\`, \`ANDROID_KEYSTORE_PASSWORD\`, \`ANDROID_KEY_ALIAS\`, and \`ANDROID_KEY_PASSWORD\` in **Settings -> Secrets and variables -> Actions** (generated via \`./scripts/generate-keystore.sh\`) to automatically sign and publish Play Protect-verified GitHub Releases." >> "$GITHUB_STEP_SUMMARY"
+          fi

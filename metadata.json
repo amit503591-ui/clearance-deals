@@ -1,6 +1,6 @@
 {
   "name": "Clearance Deals - Android App",
-  "description": "Android app for ClearanceDeals.info with offline cache, instant deal alerts, discount breakdowns, and lightning browsing.",
+  "description": "Android app for deals.ldtp.com with offline cache, instant deal alerts, discount breakdowns, and lightning browsing.",
   "requestFramePermissions": [],
   "majorCapabilities": [
     "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"

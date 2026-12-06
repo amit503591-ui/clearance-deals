@@ -98,6 +98,8 @@ interface ThemeContextType {
   accentColor: AccentColor;
   setAccentColor: (accent: AccentColor) => void;
   accent: AccentDefinition;
+  useDynamicColors: boolean;
+  setUseDynamicColors: (enabled: boolean) => void;
   isAMOLED: boolean;
   isDark: boolean;
 }
@@ -138,6 +140,19 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     return 'crimson';
   });
 
+  const [useDynamicColors, setUseDynamicColorsState] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (typeof parsed.useDynamicColors === 'boolean') {
+          return parsed.useDynamicColors;
+        }
+      }
+    } catch {}
+    return true;
+  });
+
   const setThemeMode = useCallback((mode: ThemeMode) => {
     setThemeModeState(mode);
     try {
@@ -167,6 +182,15 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...prev, accentColor: accent }));
     } catch {}
   };
+
+  const setUseDynamicColors = useCallback((enabled: boolean) => {
+    setUseDynamicColorsState(enabled);
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      const prev = saved ? JSON.parse(saved) : {};
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...prev, useDynamicColors: enabled }));
+    } catch {}
+  }, []);
 
   const accent = ACCENT_PALETTES[accentColor] || ACCENT_PALETTES.crimson;
   const isAMOLED = themeMode === 'amoled';
@@ -225,6 +249,8 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         accentColor,
         setAccentColor,
         accent,
+        useDynamicColors,
+        setUseDynamicColors,
         isAMOLED,
         isDark,
       }}

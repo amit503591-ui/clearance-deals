@@ -1,7 +1,6 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
-import fs from 'fs';
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
@@ -10,41 +9,18 @@ export default defineConfig(() => {
     plugins: [
       react(),
       tailwindcss(),
-      {
-        name: 'apk-download-handler',
-        configureServer(server) {
-          server.middlewares.use((req, res, next) => {
-            if (req.url && (req.url.endsWith('.apk') || req.url.includes('ClearanceDeals'))) {
-              const filePath = path.resolve('public', 'ClearanceDeals-v1.0.apk');
-              if (fs.existsSync(filePath)) {
-                const stat = fs.statSync(filePath);
-                res.writeHead(200, {
-                  'Content-Type': 'application/vnd.android.package-archive',
-                  'Content-Disposition': 'attachment; filename="ClearanceDeals-v1.0.apk"',
-                  'Content-Length': stat.size,
-                  'Cache-Control': 'public, max-age=3600',
-                });
-                return fs.createReadStream(filePath).pipe(res);
-              }
-            }
-            next();
-          });
-        },
-      },
       VitePWA({
         registerType: 'autoUpdate',
         includeAssets: [
           'favicon.ico',
           'apple-touch-icon.png',
           'icon.svg',
-          'ClearanceDeals-v1.0.apk',
-          'ClearanceDeals.apk',
         ],
         manifest: {
           id: '/',
           name: 'Clearance Deals',
           short_name: 'Clearance',
-          description: 'Official Android app for ClearanceDeals.info with offline cache and instant discount alerts.',
+          description: 'Official Android app for deals.ldtp.com with offline cache and instant discount alerts.',
           theme_color: '#dc2626',
           background_color: '#0f172a',
           display: 'standalone',
@@ -77,7 +53,7 @@ export default defineConfig(() => {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
           runtimeCaching: [
             {
-              urlPattern: /^https:\/\/clearancedeals\.info\/wp-json\/.*/i,
+              urlPattern: /^https:\/\/deals\.ldtp\.com\/(?:wp-json\/|index\.php\?rest_route=).*/i,
               handler: 'NetworkFirst',
               options: {
                 cacheName: 'deals-api-cache',
@@ -106,7 +82,7 @@ export default defineConfig(() => {
               },
             },
             {
-              urlPattern: /^https:\/\/clearancedeals\.info\/wp-content\/.*/i,
+              urlPattern: /^https:\/\/deals\.ldtp\.com\/wp-content\/.*/i,
               handler: 'CacheFirst',
               options: {
                 cacheName: 'wp-content-cache',
@@ -149,7 +125,7 @@ export default defineConfig(() => {
     server: {
       proxy: {
         '/api/wp': {
-          target: 'https://clearancedeals.info/wp-json/wp/v2',
+          target: 'https://deals.ldtp.com/wp-json/wp/v2',
           changeOrigin: true,
           rewrite: (p) => p.replace(/^\/api\/wp/, ''),
         },

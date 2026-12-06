@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="brand_crimson">#E11D48</color>
+    <color name="brand_crimson_dark">#BE123C</color>
+    <color name="surface_dark">#0F172A</color>
+    <color name="surface_amoled">#000000</color>
+    <color name="surface_light">#F8FAFC</color>
+    <color name="launcher_bg">#BE123C</color>
+</resources>

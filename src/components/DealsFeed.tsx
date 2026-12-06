@@ -1,12 +1,5 @@
-import React, { useState } from 'react';
-import {
-  Flame,
-  Zap,
-  Sparkles,
-  ArrowRight,
-  TrendingDown,
-  ShoppingBag,
-} from 'lucide-react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
+import { Flame, X, Loader2 } from 'lucide-react';
 import { Deal, Category, SortOption } from '../types/deal';
 import { DealCard } from './DealCard';
 import { SwipeRefreshLayout } from './SwipeRefreshLayout';
@@ -17,26 +10,39 @@ interface DealsFeedProps {
   categories: Category[];
   selectedCategoryId: number;
   onSelectCategory: (id: number) => void;
-  bookmarks: Deal[];
-  onToggleBookmark: (deal: Deal) => void;
   onSelectDeal: (deal: Deal) => void;
   sortBy: SortOption;
   onSortChange: (sort: SortOption) => void;
   viewLayout: 'list' | 'grid';
   isLoading: boolean;
-  onLoadMore?: () => void;
   searchQuery: string;
   onRefresh: () => Promise<void>;
   isRefreshing?: boolean;
+  hasMore?: boolean;
+  isLoadingMore?: boolean;
+  onLoadMore?: () => void;
 }
+
+type PriceFilter = 'all' | 'under25' | 'under50' | 'deepDiscount';
+
+const PRICE_FILTERS: { id: PriceFilter; label: string }[] = [
+  { id: 'all', label: 'All' },
+  { id: 'under25', label: 'Under $25' },
+  { id: 'under50', label: 'Under $50' },
+  { id: 'deepDiscount', label: '50%+ Off' },
+];
+
+const SORT_OPTIONS: { id: SortOption; label: string }[] = [
+  { id: 'latest', label: 'Latest' },
+  { id: 'discount', label: 'Top % Off' },
+  { id: 'price-low', label: 'Lowest $' },
+];
 
 export const DealsFeed: React.FC<DealsFeedProps> = ({
   deals,
   categories,
   selectedCategoryId,
   onSelectCategory,
-  bookmarks,
-  onToggleBookmark,
   onSelectDeal,
   sortBy,
   onSortChange,
@@ -45,14 +51,33 @@ export const DealsFeed: React.FC<DealsFeedProps> = ({
   searchQuery,
   onRefresh,
   isRefreshing = false,
+  hasMore = false,
+  isLoadingMore = false,
+  onLoadMore,
 }) => {
   const { accent, isAMOLED, isDark } = useTheme();
-  const [priceFilter, setPriceFilter] = useState<'all' | 'under25' | 'under50' | 'deepDiscount'>('all');
+  const [priceFilter, setPriceFilter] = useState<PriceFilter>('all');
+  const sentinelRef = useRef<HTMLDivElement | null>(null);
 
-  const bookmarkIds = new Set(bookmarks.map((b) => b.id));
+  useEffect(() => {
+    if (!hasMore || isLoadingMore || isLoading || !onLoadMore) return;
+    const node = sentinelRef.current;
+    if (!node || typeof IntersectionObserver === 'undefined') return;
 
-  // Quick budget filtering
-  const filteredByBudget = React.useMemo(() => {
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) {
+          onLoadMore();
+        }
+      },
+      { rootMargin: '220px' }
+    );
+
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [hasMore, isLoadingMore, isLoading, onLoadMore, deals.length]);
+
+  const filteredByBudget = useMemo(() => {
     if (priceFilter === 'under25') {
       return deals.filter((d) => d.numericPrice > 0 && d.numericPrice <= 25);
     }
@@ -65,10 +90,16 @@ export const DealsFeed: React.FC<DealsFeedProps> = ({
     return deals;
   }, [deals, priceFilter]);
 
-  const selectedCategoryName = React.useMemo(() => {
-    if (selectedCategoryId === 0) return 'All Categories';
-    return categories.find((c) => c.id === selectedCategoryId)?.name || 'Category';
+  const selectedCategoryName = useMemo(() => {
+    if (selectedCategoryId === 0) return '';
+    return categories.find((c) => c.id === selectedCategoryId)?.name || '';
   }, [categories, selectedCategoryId]);
+
+  const chipIdle = isAMOLED
+    ? 'bg-neutral-950 border-neutral-800 text-slate-300 hover:text-white'
+    : isDark
+    ? 'bg-slate-900 border-slate-800 text-slate-300 hover:text-white'
+    : 'bg-white border-slate-200 text-slate-700 hover:text-slate-900';
 
   return (
     <SwipeRefreshLayout
@@ -76,192 +107,106 @@ export const DealsFeed: React.FC<DealsFeedProps> = ({
       isRefreshing={isRefreshing}
       className="w-full flex-1"
     >
-      <div className="w-full max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 pt-3 sm:pt-5 pb-28 lg:pb-12 space-y-4 sm:space-y-5">
-        {/* Category Pills Bar */}
-        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-1 -mx-3 sm:mx-0 px-3 sm:px-0">
-          {categories.slice(0, 10).map((cat) => {
-            const isSelected = selectedCategoryId === cat.id;
-            return (
-              <button
-                key={cat.id}
-                onClick={() => onSelectCategory(cat.id)}
-                className={`shrink-0 px-3.5 py-1.5 rounded-full text-xs font-semibold transition active:scale-95 flex items-center gap-1.5 ${
-                  isSelected
-                    ? 'text-white shadow-md'
-                    : isAMOLED
-                    ? 'bg-neutral-900 border border-neutral-800 text-slate-300 hover:text-white'
-                    : isDark
-                    ? 'bg-slate-900 border border-slate-800 text-slate-300 hover:text-white hover:bg-slate-800'
-                    : 'bg-white border border-slate-200 text-slate-700 hover:text-slate-900 hover:bg-slate-100 shadow-xs'
-                }`}
-                style={{
-                  backgroundColor: isSelected ? accent.hex : undefined,
-                  boxShadow: isSelected ? `0 2px 10px ${accent.glowRgba}` : undefined,
-                }}
-              >
-                {cat.id === 0 && <Flame className="w-3.5 h-3.5 fill-yellow-300 text-yellow-300" />}
-                <span>{cat.name}</span>
-                {cat.count ? (
-                  <span className="text-[10px] opacity-75">({cat.count})</span>
-                ) : null}
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Section Header: Latest Deals Title & Quick Stats */}
-        <div
-          className={`flex items-center justify-between border-b pb-3 transition-colors duration-200 ${
-            isAMOLED ? 'border-neutral-850' : isDark ? 'border-slate-800/80' : 'border-slate-200'
-          }`}
-        >
-          <div>
+      <div className="w-full max-w-4xl mx-auto px-3.5 pt-3.5 pb-24 space-y-3.5">
+        {/* Feed Heading */}
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
             <h2
-              className={`text-lg sm:text-xl font-extrabold flex items-center gap-2 ${
+              className={`text-base font-bold tracking-tight truncate ${
                 isDark ? 'text-white' : 'text-slate-900'
               }`}
             >
-              <Sparkles className="w-5 h-5" style={{ color: accent.hex }} />
-              <span>{searchQuery ? `Search Results: "${searchQuery}"` : `Latest Clearance Deals`}</span>
-              {selectedCategoryId > 0 && !searchQuery && (
-                <span
-                  className="text-xs font-medium px-2.5 py-0.5 rounded-full hidden sm:inline"
-                  style={{
-                    backgroundColor: `${accent.hex}20`,
-                    color: accent.hex,
-                  }}
-                >
-                  {selectedCategoryName}
-                </span>
-              )}
+              {searchQuery
+                ? `Results for "${searchQuery}"`
+                : selectedCategoryName || 'Latest Clearance Deals'}
             </h2>
-            <p className={`text-xs mt-0.5 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-              Fresh discounts & verified markdown prices from clearancedeals.info
-            </p>
+            {selectedCategoryId > 0 && !searchQuery && (
+              <button
+                type="button"
+                onClick={() => onSelectCategory(0)}
+                aria-label="Clear category filter"
+                className={`h-7 px-2 rounded-lg text-[11px] font-medium inline-flex items-center gap-1 shrink-0 transition ${
+                  isDark
+                    ? 'bg-slate-800 text-slate-300 hover:text-white'
+                    : 'bg-slate-100 text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <X className="w-3 h-3" />
+                <span>All</span>
+              </button>
+            )}
           </div>
 
           <span
-            className="text-xs font-bold px-3 py-1 rounded-full shadow-xs"
-            style={{
-              backgroundColor: `${accent.hex}18`,
-              color: accent.hex,
-              border: `1px solid ${accent.hex}35`,
-            }}
+            className={`text-xs font-mono tabular-nums shrink-0 ${
+              isDark ? 'text-slate-400' : 'text-slate-500'
+            }`}
           >
-            {filteredByBudget.length} Latest Deals
+            {filteredByBudget.length} deals
           </span>
         </div>
 
-        {/* Toolbar: Budget Filter Chips & Sort Controls */}
-        <div
-          className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-0 pb-1`}
-        >
-          {/* Quick Budget Filters */}
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
-            <span
-              className={`text-[11px] font-medium mr-1 shrink-0 ${
-                isDark ? 'text-slate-400' : 'text-slate-500'
-              }`}
-            >
-              Price Filter:
-            </span>
-            {[
-              { id: 'all', label: 'All Deals' },
-              { id: 'under25', label: 'Under $25' },
-              { id: 'under50', label: 'Under $50' },
-              { id: 'deepDiscount', label: '50%+ OFF' },
-            ].map((f) => (
-              <button
-                key={f.id}
-                onClick={() => setPriceFilter(f.id as any)}
-                className={`px-2.5 py-1 rounded-lg text-xs font-semibold shrink-0 transition ${
-                  priceFilter === f.id
-                    ? 'text-white shadow-sm'
-                    : isAMOLED
-                    ? 'bg-neutral-900 border border-neutral-800 text-slate-400 hover:text-slate-200'
-                    : isDark
-                    ? 'bg-slate-900 border border-slate-800 text-slate-400 hover:text-slate-200'
-                    : 'bg-white border border-slate-200 text-slate-600 hover:text-slate-900 hover:bg-slate-50 shadow-xs'
-                }`}
-                style={{
-                  backgroundColor: priceFilter === f.id ? accent.hex : undefined,
-                }}
-              >
-                {f.label}
-              </button>
-            ))}
+        {/* Compact Filter & Sort Row */}
+        <div className="flex items-center justify-between gap-2 overflow-x-auto no-scrollbar -mx-3.5 px-3.5">
+          <div className="flex items-center gap-1.5 shrink-0">
+            {PRICE_FILTERS.map((f) => {
+              const isActive = priceFilter === f.id;
+              return (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => setPriceFilter(f.id)}
+                  className={`h-8 px-2.5 rounded-lg text-[11px] font-semibold border transition ${
+                    isActive ? 'text-white border-transparent' : chipIdle
+                  }`}
+                  style={{
+                    backgroundColor: isActive ? accent.hex : undefined,
+                  }}
+                >
+                  {f.label}
+                </button>
+              );
+            })}
           </div>
 
-          {/* Sort Controls */}
-          <div className="flex items-center justify-between sm:justify-end gap-2 text-xs">
-            <div className="flex items-center gap-1">
-              <span
-                className={`text-[11px] hidden sm:inline mr-1 ${
-                  isDark ? 'text-slate-500' : 'text-slate-400'
-                }`}
-              >
-                Sort:
-              </span>
-              {(['latest', 'discount', 'price-low'] as SortOption[]).map((option) => {
-                const labels: Record<SortOption, string> = {
-                  latest: 'Latest',
-                  discount: 'Max % Off',
-                  'price-low': 'Under $',
-                  'price-high': 'Price High',
-                };
-                const isSelected = sortBy === option;
-                return (
-                  <button
-                    key={option}
-                    onClick={() => onSortChange(option)}
-                    className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition ${
-                      isSelected
-                        ? 'border shadow-xs'
-                        : isAMOLED
-                        ? 'bg-neutral-900 text-slate-400 hover:text-slate-200 border border-neutral-800'
-                        : isDark
-                        ? 'bg-slate-900 text-slate-400 hover:text-slate-200 border border-slate-800'
-                        : 'bg-white text-slate-600 hover:text-slate-900 border border-slate-200'
-                    }`}
-                    style={{
-                      color: isSelected ? accent.hex : undefined,
-                      borderColor: isSelected ? `${accent.hex}80` : undefined,
-                      backgroundColor: isSelected ? `${accent.hex}15` : undefined,
-                    }}
-                  >
-                    {labels[option]}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+          <select
+            aria-label="Sort deals"
+            value={sortBy}
+            onChange={(e) => onSortChange(e.target.value as SortOption)}
+            className={`h-8 px-2.5 rounded-lg text-[11px] font-semibold border shrink-0 focus:outline-none ${chipIdle}`}
+          >
+            {SORT_OPTIONS.map((opt) => (
+              <option key={opt.id} value={opt.id}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
         </div>
 
-        {/* Loading Skeletons */}
+        {/* Skeleton Loading */}
         {isLoading && filteredByBudget.length === 0 && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-            {[1, 2, 3, 4, 5, 6, 7, 8].map((i) => (
+          <div className={viewLayout === 'grid' ? 'grid grid-cols-2 gap-3' : 'space-y-3'}>
+            {[1, 2, 3, 4].map((i) => (
               <div
                 key={i}
-                className={`p-4 rounded-2xl border animate-pulse space-y-3 ${
+                className={`p-3 rounded-2xl border animate-pulse flex gap-3 ${
                   isAMOLED
-                    ? 'bg-neutral-900/60 border-neutral-800'
+                    ? 'bg-neutral-950 border-neutral-900'
                     : isDark
                     ? 'bg-slate-900/60 border-slate-800'
                     : 'bg-white border-slate-200'
                 }`}
               >
                 <div
-                  className={`w-full aspect-square rounded-xl ${
+                  className={`w-24 h-24 rounded-xl shrink-0 ${
                     isDark ? 'bg-slate-800' : 'bg-slate-200'
                   }`}
                 />
-                <div
-                  className={`w-2/3 h-4 rounded ${isDark ? 'bg-slate-800' : 'bg-slate-200'}`}
-                />
-                <div
-                  className={`w-1/2 h-4 rounded ${isDark ? 'bg-slate-800' : 'bg-slate-200'}`}
-                />
+                <div className="flex-1 space-y-2 py-1">
+                  <div className={`w-1/2 h-3 rounded ${isDark ? 'bg-slate-800' : 'bg-slate-200'}`} />
+                  <div className={`w-full h-4 rounded ${isDark ? 'bg-slate-800' : 'bg-slate-200'}`} />
+                  <div className={`w-1/3 h-4 rounded ${isDark ? 'bg-slate-800' : 'bg-slate-200'}`} />
+                </div>
               </div>
             ))}
           </div>
@@ -270,54 +215,82 @@ export const DealsFeed: React.FC<DealsFeedProps> = ({
         {/* Empty State */}
         {!isLoading && filteredByBudget.length === 0 && (
           <div
-            className={`text-center py-16 px-4 rounded-3xl border space-y-3 max-w-md mx-auto ${
+            className={`text-center py-14 px-5 rounded-2xl border space-y-3 ${
               isAMOLED
-                ? 'bg-neutral-950 border-neutral-800'
+                ? 'bg-neutral-950 border-neutral-900'
                 : isDark
                 ? 'bg-slate-900/50 border-slate-800'
-                : 'bg-white border-slate-200 shadow-sm'
+                : 'bg-white border-slate-200'
             }`}
           >
-            <Flame className="w-12 h-12 text-slate-400 mx-auto" />
-            <h4
-              className={`font-bold text-base ${
-                isDark ? 'text-slate-200' : 'text-slate-800'
-              }`}
-            >
-              No Latest Clearance Deals Found
-            </h4>
+            <Flame className="w-9 h-9 text-slate-400 mx-auto stroke-[1.6]" />
+            <h3 className={`font-semibold text-sm ${isDark ? 'text-slate-100' : 'text-slate-900'}`}>
+              {deals.length === 0 ? 'No cached deals yet' : 'No matching clearance deals'}
+            </h3>
             <p className={`text-xs ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-              Try switching back to "All Deals" or select another clearance category.
+              {deals.length === 0
+                ? 'Pull down to fetch the latest deals from deals.ldtp.com.'
+                : 'Pull down to refresh or reset your filters.'}
             </p>
             <button
-              onClick={() => setPriceFilter('all')}
-              className="px-4 py-2 rounded-xl text-white font-bold text-xs transition shadow-sm"
+              type="button"
+              onClick={() => {
+                if (deals.length === 0) {
+                  onRefresh();
+                } else {
+                  setPriceFilter('all');
+                  onSelectCategory(0);
+                }
+              }}
+              className="h-11 px-4 rounded-xl text-white font-semibold text-xs transition active:scale-95"
               style={{ backgroundColor: accent.hex }}
             >
-              Reset Filters
+              {deals.length === 0 ? 'Fetch Latest Deals' : 'Reset Filters'}
             </button>
           </div>
         )}
 
-        {/* Responsive Deals Layout: Only Latest Deals */}
+        {/* Deals List / Grid */}
         <div
           className={
             viewLayout === 'grid'
-              ? 'grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4'
-              : 'grid grid-cols-1 lg:grid-cols-2 gap-3.5'
+              ? 'grid grid-cols-2 gap-3'
+              : 'flex flex-col gap-3'
           }
         >
           {filteredByBudget.map((deal) => (
             <DealCard
               key={deal.id}
               deal={deal}
-              isBookmarked={bookmarkIds.has(deal.id)}
-              onToggleBookmark={onToggleBookmark}
               onSelectDeal={onSelectDeal}
               layout={viewLayout}
             />
           ))}
         </div>
+
+        {/* Infinite Scroll Sentinel & Footer */}
+        {filteredByBudget.length > 0 && (
+          <div ref={sentinelRef} className="py-3 flex items-center justify-center">
+            {isLoadingMore ? (
+              <div
+                className={`inline-flex items-center gap-2 text-xs font-medium ${
+                  isDark ? 'text-slate-400' : 'text-slate-500'
+                }`}
+              >
+                <Loader2 className="w-4 h-4 animate-spin" style={{ color: accent.hex }} />
+                <span>Loading more deals...</span>
+              </div>
+            ) : !hasMore ? (
+              <span
+                className={`text-[11px] font-mono ${
+                  isDark ? 'text-slate-600' : 'text-slate-400'
+                }`}
+              >
+                You&apos;ve reached the end of the clearance feed
+              </span>
+            ) : null}
+          </div>
+        )}
       </div>
     </SwipeRefreshLayout>
   );

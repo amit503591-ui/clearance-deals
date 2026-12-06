@@ -19,9 +19,6 @@ function getDB(): Promise<IDBDatabase> {
         if (!db.objectStoreNames.contains('deals')) {
           db.createObjectStore('deals', { keyPath: 'id' });
         }
-        if (!db.objectStoreNames.contains('bookmarks')) {
-          db.createObjectStore('bookmarks', { keyPath: 'id' });
-        }
         if (!db.objectStoreNames.contains('categories')) {
           db.createObjectStore('categories', { keyPath: 'id' });
         }
@@ -40,7 +37,6 @@ function getDB(): Promise<IDBDatabase> {
 
 const LOCAL_STORAGE_KEYS = {
   DEALS: 'cd_offline_deals',
-  BOOKMARKS: 'cd_offline_bookmarks',
   CATEGORIES: 'cd_offline_categories',
   META: 'cd_offline_meta',
 };
@@ -95,10 +91,7 @@ export const offlineStorage = {
       const request = store.getAll();
 
       return new Promise((resolve, reject) => {
-        request.onsuccess = () => {
-          const results = request.result as Deal[];
-          resolve(results || []);
-        };
+        request.onsuccess = () => resolve((request.result as Deal[]) || []);
         request.onerror = () => reject(request.error);
       });
     } catch {
@@ -145,86 +138,6 @@ export const offlineStorage = {
     }
   },
 
-  async getBookmarks(): Promise<Deal[]> {
-    try {
-      const db = await getDB();
-      const tx = db.transaction('bookmarks', 'readonly');
-      const store = tx.objectStore('bookmarks');
-      const request = store.getAll();
-
-      return new Promise((resolve) => {
-        request.onsuccess = () => resolve(request.result || []);
-        request.onerror = () => resolve([]);
-      });
-    } catch {
-      try {
-        const cached = localStorage.getItem(LOCAL_STORAGE_KEYS.BOOKMARKS);
-        return cached ? JSON.parse(cached) : [];
-      } catch {
-        return [];
-      }
-    }
-  },
-
-  async toggleBookmark(deal: Deal): Promise<boolean> {
-    try {
-      const db = await getDB();
-      const tx = db.transaction('bookmarks', 'readwrite');
-      const store = tx.objectStore('bookmarks');
-      const checkReq = store.get(deal.id);
-
-      return new Promise((resolve) => {
-        checkReq.onsuccess = () => {
-          if (checkReq.result) {
-            store.delete(deal.id);
-            tx.oncomplete = () => resolve(false);
-          } else {
-            store.put(deal);
-            tx.oncomplete = () => resolve(true);
-          }
-        };
-        checkReq.onerror = () => resolve(false);
-      });
-    } catch {
-      try {
-        const bookmarks: Deal[] = JSON.parse(
-          localStorage.getItem(LOCAL_STORAGE_KEYS.BOOKMARKS) || '[]'
-        );
-        const exists = bookmarks.some((b) => b.id === deal.id);
-        const updated = exists
-          ? bookmarks.filter((b) => b.id !== deal.id)
-          : [...bookmarks, deal];
-        localStorage.setItem(LOCAL_STORAGE_KEYS.BOOKMARKS, JSON.stringify(updated));
-        return !exists;
-      } catch {
-        return false;
-      }
-    }
-  },
-
-  async isBookmarked(id: number): Promise<boolean> {
-    try {
-      const db = await getDB();
-      const tx = db.transaction('bookmarks', 'readonly');
-      const store = tx.objectStore('bookmarks');
-      const request = store.get(id);
-
-      return new Promise((resolve) => {
-        request.onsuccess = () => resolve(!!request.result);
-        request.onerror = () => resolve(false);
-      });
-    } catch {
-      try {
-        const bookmarks: Deal[] = JSON.parse(
-          localStorage.getItem(LOCAL_STORAGE_KEYS.BOOKMARKS) || '[]'
-        );
-        return bookmarks.some((b) => b.id === id);
-      } catch {
-        return false;
-      }
-    }
-  },
-
   async getCacheMetadata(): Promise<CacheMetadata> {
     try {
       const db = await getDB();
@@ -242,34 +155,18 @@ export const offlineStorage = {
               version: req.result.version || '1.0',
             });
           } else {
-            resolve({
-              lastSync: 0,
-              totalDeals: 0,
-              estimatedSizeKb: 0,
-              version: '1.0',
-            });
+            resolve({ lastSync: 0, totalDeals: 0, estimatedSizeKb: 0, version: '1.0' });
           }
         };
-        req.onerror = () => {
-          resolve({
-            lastSync: 0,
-            totalDeals: 0,
-            estimatedSizeKb: 0,
-            version: '1.0',
-          });
-        };
+        req.onerror = () =>
+          resolve({ lastSync: 0, totalDeals: 0, estimatedSizeKb: 0, version: '1.0' });
       });
     } catch {
       try {
         const raw = localStorage.getItem(LOCAL_STORAGE_KEYS.META);
         if (raw) return JSON.parse(raw);
       } catch {}
-      return {
-        lastSync: 0,
-        totalDeals: 0,
-        estimatedSizeKb: 0,
-        version: '1.0',
-      };
+      return { lastSync: 0, totalDeals: 0, estimatedSizeKb: 0, version: '1.0' };
     }
   },
 
