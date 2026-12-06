@@ -39,12 +39,12 @@ jobs:
       - name: Set up Android SDK (API 35)
         uses: android-actions/setup-android@v4
         with:
-          packages: 'platforms;android-35 build-tools;35.0.0'
+          packages: 'platforms;android-35 build-tools;35.0.0 build-tools;36.0.0'
 
-      - name: Set up Gradle 8.9
+      - name: Set up Gradle 9.9.3
         uses: gradle/actions/setup-gradle@v6
         with:
-          gradle-version: '8.9'
+          gradle-version: '9.9.3'
 
       - name: Resolve version metadata
         id: version
@@ -112,7 +112,7 @@ jobs:
             cp "$AAB_SRC" "$AAB_OUT"
 
             SDK_DIR="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
-            APKSIGNER="${SDK_DIR}/build-tools/35.0.0/apksigner"
+            APKSIGNER=$(find "$SDK_DIR/build-tools" -maxdepth 2 -name apksigner | sort -V | tail -n 1)
             echo "=== Verifying APK Signature (V1/V2/V3/V4) ==="
             "$APKSIGNER" verify --verbose --print-certs "$APK_OUT"
           else
