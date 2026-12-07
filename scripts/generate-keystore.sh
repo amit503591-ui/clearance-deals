@@ -74,14 +74,19 @@ if command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
   read -rp "Upload signing secrets directly to GitHub repo ($GITHUB_REPO) and trigger signed APK release now? [Y/n]: " UPLOAD_NOW
   UPLOAD_NOW="${UPLOAD_NOW:-Y}"
   if [[ "$UPLOAD_NOW" =~ ^[Yy]$ ]]; then
-    printf '%s' "$KEYSTORE_B64" | gh secret set ANDROID_KEYSTORE_BASE64 --repo "$GITHUB_REPO"
-    printf '%s' "$STORE_PASS" | gh secret set ANDROID_KEYSTORE_PASSWORD --repo "$GITHUB_REPO"
-    printf '%s' "$KEY_ALIAS" | gh secret set ANDROID_KEY_ALIAS --repo "$GITHUB_REPO"
-    printf '%s' "$KEY_PASS" | gh secret set ANDROID_KEY_PASSWORD --repo "$GITHUB_REPO"
-    echo "All 4 signing secrets uploaded to $GITHUB_REPO!"
-    gh workflow run android-release.yml --repo "$GITHUB_REPO" -f publish_release=true || true
-    echo "Signed APK release build triggered! Check: https://github.com/$GITHUB_REPO/actions"
-    exit 0
+    if printf '%s' "$KEYSTORE_B64" | gh secret set ANDROID_KEYSTORE_BASE64 --repo "$GITHUB_REPO" \
+      && printf '%s' "$STORE_PASS" | gh secret set ANDROID_KEYSTORE_PASSWORD --repo "$GITHUB_REPO" \
+      && printf '%s' "$KEY_ALIAS" | gh secret set ANDROID_KEY_ALIAS --repo "$GITHUB_REPO" \
+      && printf '%s' "$KEY_PASS" | gh secret set ANDROID_KEY_PASSWORD --repo "$GITHUB_REPO"; then
+      echo "All 4 signing secrets uploaded to $GITHUB_REPO!"
+      gh workflow run android-release.yml --repo "$GITHUB_REPO" -f publish_release=true || true
+      echo "Signed APK release build triggered! Check: https://github.com/$GITHUB_REPO/actions"
+      exit 0
+    else
+      echo ""
+      echo "Note: Current GitHub token cannot write repository secrets automatically. Copy the values below into GitHub Settings instead."
+      echo ""
+    fi
   fi
 fi
 
