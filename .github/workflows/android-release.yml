@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - master
     tags:
       - 'v*'
   workflow_dispatch:
@@ -69,15 +70,26 @@ jobs:
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASS" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASS" ]; then
+          MISSING=""
+          [ -z "$KEYSTORE_B64" ] && MISSING="${MISSING} ANDROID_KEYSTORE_BASE64"
+          [ -z "$KEYSTORE_PASS" ] && MISSING="${MISSING} ANDROID_KEYSTORE_PASSWORD"
+
+          if [ -z "$MISSING" ]; then
+            EFFECTIVE_ALIAS="${KEY_ALIAS:-deals-ldtp-key}"
             KEYSTORE_PATH="${{ runner.temp }}/deals-ldtp-release.jks"
             printf '%s' "$KEYSTORE_B64" | tr -d '[:space:]' | base64 --decode > "$KEYSTORE_PATH"
+
+            if ! keytool -list -keystore "$KEYSTORE_PATH" -alias "$EFFECTIVE_ALIAS" -storepass "$KEYSTORE_PASS" >/dev/null 2>&1; then
+              echo "::error::Failed to open release keystore with alias '${EFFECTIVE_ALIAS}'. Verify ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, and ANDROID_KEY_ALIAS."
+              exit 1
+            fi
+
             echo "ANDROID_KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
             echo "signed=true" >> "$GITHUB_OUTPUT"
-            echo "Release keystore configured for V1/V2/V3/V4 Play Protect signing."
+            echo "Release keystore verified for V1/V2/V3/V4 Play Protect signing (alias: ${EFFECTIVE_ALIAS})."
           else
             echo "signed=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::Signing secrets (ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD) are not set. Producing unsigned release build until secrets are configured."
+            echo "::warning::Missing GitHub Actions secret(s):${MISSING}. Add them in Settings -> Secrets and variables -> Actions (or run ./scripts/generate-keystore.sh) to auto-sign and publish Play Protect APK releases."
           fi
 
       - name: Build Pure Native Android Release APK & AAB
@@ -140,7 +152,13 @@ jobs:
 
       - name: Publish GitHub Release
         if: |
-          (startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/main' || github.event.inputs.publish_release == 'true') &&
+          (
+            startsWith(github.ref, 'refs/tags/v') ||
+            github.ref == 'refs/heads/main' ||
+            github.ref == 'refs/heads/master' ||
+            inputs.publish_release == true ||
+            github.event.inputs.publish_release == 'true'
+          ) &&
           steps.signing.outputs.signed == 'true'
         uses: softprops/action-gh-release@v3
         with:
@@ -154,8 +172,9 @@ jobs:
 
             ### What's Included
             - Pure native Android build (Kotlin + Jetpack Compose Material 3, Target SDK 35 / Min SDK 24)
-            - Signed with persistent RSA release keystore (APK Signature Scheme V1–V4 verified via `apksigner`) for zero-data-loss in-place upgrades
-            - Built-in GitHub Releases auto-updater (`${{ github.repository }}`)
+            - Signed with persistent RSA 4096-bit release keystore (APK Signature Scheme V1–V4 verified via `apksigner`) for zero-data-loss in-place upgrades
+            - Built-in GitHub Releases auto-updater (`${{ github.repository }}`) with SHA-256 checksum verification
+            - Background Deal Drop Alerts (WorkManager), Home Screen Widget, Dynamic Wallpaper Colors (Android 12+), and Infinite Scroll
             - R8 code shrinking & resource optimization (`isDebuggable = false`)
             - Strict HTTPS-only Network Security Config (`usesCleartextTraffic = false`)
 

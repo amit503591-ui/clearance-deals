@@ -37,11 +37,14 @@ android {
     signingConfigs {
         create("release") {
             val keystorePath = System.getenv("ANDROID_KEYSTORE_PATH")
-            if (!keystorePath.isNullOrBlank() && file(keystorePath).exists()) {
+            val storePass = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+            val alias = System.getenv("ANDROID_KEY_ALIAS")?.ifBlank { null } ?: "deals-ldtp-key"
+            val keyPass = System.getenv("ANDROID_KEY_PASSWORD")?.ifBlank { null } ?: storePass
+            if (!keystorePath.isNullOrBlank() && file(keystorePath).exists() && !storePass.isNullOrBlank()) {
                 storeFile = file(keystorePath)
-                storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
-                keyAlias = System.getenv("ANDROID_KEY_ALIAS")
-                keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+                storePassword = storePass
+                keyAlias = alias
+                keyPassword = keyPass
                 enableV1Signing = true
                 enableV2Signing = true
                 enableV3Signing = true
